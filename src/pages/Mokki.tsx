@@ -20,17 +20,20 @@ import { MokkiPreview } from "@/components/mokki/MokkiPreview";
 import { MokkiIllustration } from "@/components/mokki/MokkiIllustration";
 import { hasWebGL } from "@/components/mokki/MokkiHeroView";
 import { SkyBackdrop } from "@/components/mokki/SkyBackdrop";
-import { playLoyly } from "@/components/mokki/mokkiSound";
+import { playHumppa, playLoyly } from "@/components/mokki/mokkiSound";
 import { ChoresTray } from "@/components/mokki/ChoresTray";
 import { NeighborActions } from "@/components/mokki/NeighborActions";
 import { InboxSheet } from "@/components/mokki/InboxSheet";
 import { DogSheet } from "@/components/mokki/DogSheet";
 import { DoorNoteSheet } from "@/components/mokki/DoorNoteSheet";
+import { GuestbookSheet } from "@/components/mokki/GuestbookSheet";
 import { WalkButton } from "@/components/mokki/WalkButton";
 import { walkActivities } from "@/components/mokki/walkActivities";
 import { BadgeUnlockModal } from "@/components/BadgeUnlockModal";
 import { choreCheck, neighborCheck, paljuGuestNames, sceneDog, sceneFlag } from "@/components/mokki/mokkiActions";
 import { getActionDef, getPieceDef, REWARDS } from "@/lib/mokki";
+
+const HUMPPA_HEARD_KEY = "kymppijape_mokki_humppa_heard";
 
 const MokkiScene = lazy(() => import("@/components/mokki/scene/MokkiScene"));
 
@@ -79,11 +82,12 @@ const Mokki = () => {
   // First-person walk around the island (own or a neighbor's)
   const [walking, setWalking] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
+  const [guestbookOpen, setGuestbookOpen] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const [inboxOpen, setInboxOpen] = useState(() => searchParams.get("mail") === "1");
   const webgl = useMemo(() => hasWebGL(), []);
   const dog = useMemo(() => sceneDog(data.pieces, data.gamesPlayed), [data.pieces, data.gamesPlayed]);
-  const effects = useMemo(() => data.effects.map((e) => ({ id: e.id, actionId: e.actionId })), [data.effects]);
+  const effects = useMemo(() => data.effects.map((e) => ({ id: e.id, actionId: e.actionId, fromName: e.fromName })), [data.effects]);
   const paljuGuests = useMemo(() => paljuGuestNames(data), [data]);
 
   useEffect(() => setWalking(false), [ownerId]);
@@ -108,6 +112,27 @@ const Mokki = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [isOwn, user?.id, recordsLoading, hasPlayedToday, activeSkin],
   );
+
+  // Humppapommi: the radio on your lawn plays its jingle the first time you open the island after the prank
+  useEffect(() => {
+    if (!isOwn) return;
+    const bombs = data.effects.filter((e) => e.actionId === "humppapommi");
+    if (bombs.length === 0) return;
+    let heard: string[] = [];
+    try {
+      heard = JSON.parse(localStorage.getItem(HUMPPA_HEARD_KEY) ?? "[]");
+    } catch {
+      // ignore
+    }
+    const fresh = bombs.filter((b) => !heard.includes(b.id));
+    if (fresh.length === 0) return;
+    localStorage.setItem(HUMPPA_HEARD_KEY, JSON.stringify([...heard, ...fresh.map((b) => b.id)].slice(-20)));
+    const t = setTimeout(() => {
+      playHumppa();
+      toast(`🎺 ${fresh[0].fromName} left a radio blasting humppa on your lawn! Tap it to switch it off.`);
+    }, 900);
+    return () => clearTimeout(t);
+  }, [isOwn, data.effects]);
 
   // Received löyly: puff on arrival, then mark seen
   useEffect(() => {
@@ -146,6 +171,16 @@ const Mokki = () => {
 
   const handleEffectClick = async (effectId: string) => {
     const effect = data.effects.find((e) => e.id === effectId);
+    // Friendly marks stay until they drift off or sail home
+    if (effect?.actionId === "savusauna") {
+      toast(`🌫️ Löyly from ${effect.fromName}'s savusauna drifting over the lake`);
+      return;
+    }
+    if (effect?.actionId === "lautta") {
+      toast(`🛟 ${effect.fromName}'s sauna raft is moored here today${isOwn ? "" : ". Hop aboard from the bottom bar!"}`);
+      return;
+    }
+    if (effect?.actionId === "humppapommi") playHumppa();
     if (!isOwn) {
       toast(`${effect?.fromName ?? "Someone"} did this 😈`);
       return;
@@ -174,6 +209,10 @@ const Mokki = () => {
       playLoyly();
       return `💨 Löyly sent to ${data.ownerName ?? "your friend"}!`;
     }
+    if (id === "vieraskirja") {
+      setGuestbookOpen(true);
+      return "📖 Pick a line for the guestbook";
+    }
     const def = getActionDef(id);
     if (!def) throw new Error("Unknown activity");
     const check = isOwn ? choreCheck(def, data) : neighborCheck(def, data);
@@ -187,6 +226,33 @@ const Mokki = () => {
     return `${def.emoji} ${def.name}!${reward > 0 ? ` +${reward} cr` : ""}`;
   };
   const walkActs = useMemo(() => ({ activities: walkActivities(data, isOwn), onRun: runWalkActivity }), [data, isOwn]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const signGuestbook = async (phraseId: string) => {
+    const res = await doAction("vieraskirja", { phraseId });
+    if (!res.success || !res.outcome) {
+      toast.error(res.error ?? "Couldn't sign the guestbook");
+      return false;
+    }
+    toast.success(`📖 Signed! +${res.outcome.reward} cr`);
+    refetchBadges();
+    return true;
+  };
+
+  const guestbookDef = getActionDef("vieraskirja");
+  const guestbookCheck = !isOwn && guestbookDef ? neighborCheck(guestbookDef, data) : null;
+  const guestbookLocked = data.doneToday.includes("vieraskirja")
+    ? "You already signed today. Come back tomorrow!"
+    : guestbookCheck?.ok === false
+      ? guestbookCheck.reason
+      : undefined;
+
+  const showTrophies = () => {
+    if (data.trophies.length === 0) {
+      toast("🏆 The trophy shelf is still empty");
+      return;
+    }
+    toast(`🏆 Pokaalihylly: ${data.trophies.map((t) => `${t.name} (${t.rarity})`).join(", ")}`);
+  };
 
   const handleSendLoyly = async () => {
     const res = await sendLoyly();
@@ -276,6 +342,9 @@ const Mokki = () => {
               paljuGuests={paljuGuests}
               onDogClick={dog ? handleDogClick : undefined}
               onEffectClick={handleEffectClick}
+              trophies={data.trophies}
+              onTrophyClick={showTrophies}
+              onAittaClick={() => setGuestbookOpen(true)}
               firstPerson={walking}
               visit={isOwn ? undefined : { onNotepad: () => setNoteOpen(true), notes: data.myNotes.length }}
               porchGame={porchGame}
@@ -360,15 +429,34 @@ const Mokki = () => {
 
       {isOwn ? (
         <>
-          {!panelOpen && !walking && <ChoresTray data={data} onDo={doAction} onRewarded={refetchBadges} className="absolute inset-x-0 bottom-[5.25rem] z-10" />}
+          {!panelOpen && !walking && (
+            <ChoresTray
+              data={data}
+              onDo={doAction}
+              onRewarded={refetchBadges}
+              onOpenGuestbook={() => setGuestbookOpen(true)}
+              className="absolute inset-x-0 bottom-[5.25rem] z-10"
+            />
+          )}
           {!walking && <BuildPanel owned={data.pieces} gamesPlayed={data.gamesPlayed} credits={userCredits} onBuy={handleBuy} open={panelOpen} onOpenChange={setPanelOpen} />}
           <InboxSheet open={inboxOpen} onOpenChange={setInbox} items={data.inbox} onMarkRead={() => setInbox(false)} />
           <BadgeUnlockModal pendingBadges={pendingBadges} onDismiss={dismissBadge} />
+          <GuestbookSheet open={guestbookOpen} onOpenChange={setGuestbookOpen} ownerName={data.ownerName} lines={data.guestbook} />
           {dog && <DogSheet open={dogOpen} onOpenChange={setDogOpen} data={data} onDo={doAction} onRewarded={refetchBadges} />}
         </>
       ) : (
         <>
-          {!walking && <NeighborActions data={data} onDo={doAction} onSendLoyly={handleSendLoyly} onRewarded={refetchBadges} />}
+          {!walking && (
+            <NeighborActions data={data} onDo={doAction} onSendLoyly={handleSendLoyly} onRewarded={refetchBadges} onOpenGuestbook={() => setGuestbookOpen(true)} />
+          )}
+          <GuestbookSheet
+            open={guestbookOpen}
+            onOpenChange={setGuestbookOpen}
+            ownerName={data.ownerName}
+            lines={data.guestbook}
+            onSign={signGuestbook}
+            lockedReason={guestbookLocked}
+          />
           <DoorNoteSheet open={noteOpen} onOpenChange={setNoteOpen} ownerName={data.ownerName} myNotes={data.myNotes} doorNotes={data.doorNotes} onLeave={leaveNote} />
         </>
       )}

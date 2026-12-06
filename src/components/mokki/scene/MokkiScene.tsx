@@ -17,6 +17,7 @@ import {
   Lipputanko,
   Marjapensaat,
   Palju,
+  PIECE_LAYOUT,
   PieceSlot,
   Puuvaja,
   Riippumatto,
@@ -29,7 +30,23 @@ import { Burst, Smoke } from "./primitives";
 import { BIRCHES, birchScale, PINES } from "./layout";
 import { Koirankoppi, Nuotiopaikka, Onkipaikka, Riukuaita } from "./Pihapiiri";
 import { Dog } from "./Dog";
-import { Marjavarkaus, Vessapaperi } from "./Effects";
+import { Humppapommi, Marjavarkaus, Mehilaisparvi, Peraaalto, SavusaunaSteam, Vessapaperi } from "./Effects";
+import {
+  Aitta,
+  Aurinkopaneeli,
+  Avanto,
+  Lasikuisti,
+  Mehilaispesat,
+  Mokkiradio,
+  Outboard,
+  Polttoainekanisteri,
+  Saunalautta,
+  Savusauna,
+  Silta,
+  Valosarjat,
+  VISITING_RAFT_POSITION,
+  type SceneTrophy,
+} from "./TechPieces";
 import { createFirstPersonInput, FirstPersonOverlay, FirstPersonRig, Horizon, useWalkTouchLock, WALK_SCALE } from "./FirstPerson";
 import type { CabinVisit, DetailKit, PorchDailyGame, RunWalkActivity, WalkActivity } from "./detail/types";
 
@@ -79,8 +96,13 @@ export interface MokkiSceneProps {
   paljuGuests?: string[];
   /** Tapping the dog (own island: opens the dog sheet). */
   onDogClick?: () => void;
-  /** Tapping a prank mark (own island: clean it up). */
+  /** Tapping a prank mark (own island: clean it up) or a friendly one (a moored raft). */
   onEffectClick?: (effectId: string) => void;
+  /** Lasikuisti trophy shelf: the owner's rarest badges. */
+  trophies?: SceneTrophy[];
+  onTrophyClick?: () => void;
+  /** Tapping the Aitta (opens the guestbook). */
+  onAittaClick?: () => void;
   /** Full mode: walk around the island at eye level instead of the overview camera. */
   firstPerson?: boolean;
   /** Esc pressed while walking. */
@@ -102,8 +124,10 @@ export interface SceneDog {
 
 export interface SceneEffect {
   id: string;
-  /** MOKKI_ACTIONS id: vessapaperi, ruotsin_lippu, marjavarkaus. */
+  /** MOKKI_ACTIONS id of a visible mark: a prank, a moored raft (lautta) or savusauna steam. */
   actionId: string;
+  /** Who left it (the visiting raft's name tag). */
+  fromName?: string;
 }
 
 const TARGET = new THREE.Vector3(0.4, 0.5, 0.3);
@@ -251,6 +275,7 @@ const Diorama = (props: MokkiSceneProps & { detail?: DetailKit | null }) => {
   };
   const swedishFlag = effectOf("ruotsin_lippu");
   const raided = !!effectOf("marjavarkaus");
+  const visitingRaft = effectOf("lautta");
   const palette = SEASON_PALETTES[env.season];
   const snow = palette.snow;
   const lightsOn = env.lightsOn;
@@ -303,14 +328,24 @@ const Diorama = (props: MokkiSceneProps & { detail?: DetailKit | null }) => {
       <FarShore palette={palette} />
       <Island palette={palette} />
       <ShoreRocks snow={snow} />
-      <Islet snow={snow}>{env.juhannus && <Kokko />}</Islet>
+      <Islet snow={snow} grown={isComplete("silta")} grass={palette.grass}>
+        {/* The kokko moves aside for the savusauna on the grown luoto */}
+        {env.juhannus && (
+          <group position={byId.has("savusauna") ? [0.75, 0, -0.25] : [0, 0, 0]}>
+            <Kokko />
+          </group>
+        )}
+      </Islet>
 
       {BIRCHES.map((p, i) => (
         <Birch key={`b${i}`} position={p} palette={palette} seed={i} scale={birchScale(i)} />
       ))}
-      {PINES.map((p, i) => (
-        <Pine key={`p${i}`} position={p} palette={palette} scale={0.9 + (i % 2) * 0.2} />
-      ))}
+      {/* The aitta takes the west pine's spot */}
+      {PINES.map((p, i) =>
+        byId.has("aitta") && p[0] === PIECE_LAYOUT.aitta.center[0] && p[2] === PIECE_LAYOUT.aitta.center[2] ? null : (
+          <Pine key={`p${i}`} position={p} palette={palette} scale={0.9 + (i % 2) * 0.2} />
+        ),
+      )}
       {mushrooms && env.season === "autumn" && <Mushrooms />}
 
       {detail ? <detail.Cabin lightsOn={lightsOn} snow={snow} fire={showSmoke} visit={props.visit} /> : <Cabin lightsOn={lightsOn} snow={snow} />}
@@ -348,7 +383,7 @@ const Diorama = (props: MokkiSceneProps & { detail?: DetailKit | null }) => {
         ),
       )}
       {slot("laituri", <Laituri snow={snow} />)}
-      {slot("soutuvene", <Soutuvene frozen={palette.frozen} />)}
+      {slot("soutuvene", <Soutuvene frozen={palette.frozen} extra={isComplete("peramoottori") ? <Outboard /> : undefined} swamped={!!effectOf("peraaalto")} />)}
       {slot("palju", <Palju frozen={palette.frozen} snow={snow} guests={paljuGuests} showLabels={full} scale={firstPerson ? WALK_SCALE.palju : 1} />)}
       {slot("huussi", <Huussi snow={snow} />)}
       {slot("puuvaja", <Puuvaja snow={snow} />)}
@@ -360,6 +395,20 @@ const Diorama = (props: MokkiSceneProps & { detail?: DetailKit | null }) => {
       {slot("onkipaikka", <Onkipaikka frozen={palette.frozen} snow={snow} />)}
       {slot("riukuaita", <Riukuaita snow={snow} />)}
       {slot("koira", <Koirankoppi snow={snow} scale={firstPerson ? WALK_SCALE.koppi : 1} />)}
+      {slot("mehilaispesat", <Mehilaispesat snow={snow} />)}
+      {slot("aurinkopaneeli", <Aurinkopaneeli />)}
+      {isComplete("aurinkopaneeli") && <Valosarjat lightsOn={lightsOn} />}
+      {slot("mokkiradio", <Mokkiradio />)}
+      {slot("avanto", <Avanto frozen={palette.frozen} snow={snow} />)}
+      {slot("silta", <Silta snow={snow} />)}
+      {slot("aitta", <Aitta snow={snow} lightsOn={lightsOn} onClick={props.onAittaClick} />)}
+      {slot("peramoottori", <Polttoainekanisteri />)}
+      {slot("savusauna", <Savusauna snow={snow} smoke={showSmoke} />)}
+      {slot(
+        "saunalautta",
+        <Saunalautta position={PIECE_LAYOUT.saunalautta.center} frozen={palette.frozen} lightsOn={lightsOn} smoke={showSmoke} snow={snow} />,
+      )}
+      {slot("lasikuisti", <Lasikuisti lightsOn={lightsOn} snow={snow} trophies={props.trophies} onTrophyClick={props.onTrophyClick} />)}
 
       {/* The dog moves in once the doghouse is finished */}
       {isComplete("koira") && !byId.get("koira")?.justCompleted && dog && <Dog breed={dog.breed} name={dog.name} night={env.timeOfDay === "night"} showLabels={full} onClick={onDogClick} />}
@@ -367,11 +416,35 @@ const Diorama = (props: MokkiSceneProps & { detail?: DetailKit | null }) => {
       {/* Pranks from the neighbors */}
       {effectOf("vessapaperi") && <Vessapaperi onClick={cleanUp("vessapaperi")} />}
       {raided && isComplete("marjapensaat") && <Marjavarkaus onClick={cleanUp("marjavarkaus")} />}
+      {effectOf("mehilaisparvi") && isComplete("riippumatto") && <Mehilaisparvi onClick={cleanUp("mehilaisparvi")} />}
+      {effectOf("peraaalto") && isComplete("soutuvene") && <Peraaalto onClick={cleanUp("peraaalto")} />}
+      {effectOf("humppapommi") && <Humppapommi onClick={cleanUp("humppapommi")} />}
+
+      {/* Friendly visits from the neighbors */}
+      {effectOf("savusauna") && <SavusaunaSteam />}
+      {visitingRaft && (
+        <Interactive position={VISITING_RAFT_POSITION} onClick={cleanUp("lautta")} label="visiting raft" hint={false}>
+          <Saunalautta position={[0, 0, 0]} frozen={palette.frozen} lightsOn={lightsOn} smoke snow={snow} label={full ? visitingRaft.fromName ?? "A neighbor" : undefined} />
+        </Interactive>
+      )}
 
       {snow && <Snowfall />}
 
       <ShadowSetup
-        deps={[pieces, !!detail, env.season, env.juhannus, porch?.potTotal, porch?.hasMail, mushrooms, dog?.breed, flag, effects.map((e) => e.actionId).join(), paljuGuests.join()]}
+        deps={[
+          pieces,
+          !!detail,
+          env.season,
+          env.juhannus,
+          porch?.potTotal,
+          porch?.hasMail,
+          mushrooms,
+          dog?.breed,
+          flag,
+          effects.map((e) => e.actionId).join(),
+          paljuGuests.join(),
+          props.trophies?.map((t) => t.id).join(),
+        ]}
       />
     </>
   );

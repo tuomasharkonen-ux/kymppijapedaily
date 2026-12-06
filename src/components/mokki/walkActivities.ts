@@ -19,6 +19,16 @@ const SPOTS: Record<string, WalkSpot> = {
   vessapaperi: "birch",
   ruotsin_lippu: "lipputanko",
   marjavarkaus: "marjapensaat",
+  hunaja: "mehilaispesat",
+  avantouinti: "avanto",
+  // The smoke sauna is out on the luoto: you heat it from the end of the dock
+  savusauna: "dock",
+  mehilaisparvi: "riippumatto",
+  peraaalto: "soutuvene",
+  humppapommi: "cabin",
+  vieraskirja: "aitta",
+  lautta: "dock",
+  lauttasauna: "dock",
 };
 
 export function walkActivities(data: MokkiData, isOwn: boolean): WalkActivity[] {
@@ -55,8 +65,9 @@ export function walkActivities(data: MokkiData, isOwn: boolean): WalkActivity[] 
   for (const def of MOKKI_ACTIONS) {
     if (def.kind === "chore" || (def.kind === "prank" && peaceful)) continue;
     if (def.targetRequiresPiece && !builtHere(def.targetRequiresPiece)) continue;
+    if (def.targetRequiresEffect && !data.effects.some((e) => e.actionId === def.targetRequiresEffect)) continue;
     if (def.requiresPiece && !findOwned(data.viewer.pieces, def.requiresPiece)) continue;
-    const done = data.doneToday.includes(def.id) || data.effects.some((e) => e.actionId === def.id);
+    const done = data.doneToday.includes(def.id) || (!!def.visibleEffect && data.effects.some((e) => e.actionId === def.id));
     const check = neighborCheck(def, data);
     list.push({
       id: def.id,

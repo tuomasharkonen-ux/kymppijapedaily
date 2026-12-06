@@ -1,10 +1,12 @@
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { BIRCH_CROWN_Y, BIRCHES, birchScale } from "./layout";
+import { BIRCH_CROWN_Y, BIRCHES, birchScale, HAMMOCK_BIRCHES } from "./layout";
 import { GROUND_Y } from "./Nature";
+import { PIECE_LAYOUT } from "./Pieces";
 import { Interactive } from "./Porch";
-import { Mat, rand } from "./primitives";
+import { Block, Cyl, Mat, rand } from "./primitives";
+import { RisingNotes } from "./TechPieces";
 
 type Vec3 = [number, number, number];
 const G = GROUND_Y;
@@ -164,5 +166,120 @@ export const Marjavarkaus = ({ onClick }: { onClick?: () => void }) => {
         ))}
       </group>
     </Interactive>
+  );
+};
+
+/** Mehiläisparvi: a buzzing cloud of bees over the hammock. */
+export const Mehilaisparvi = ({ onClick }: { onClick?: () => void }) => {
+  const [a, b] = HAMMOCK_BIRCHES;
+  const center: Vec3 = [(a[0] + b[0]) / 2, G + 0.85, (a[2] + b[2]) / 2];
+  const refs = useRef<(THREE.Mesh | null)[]>([]);
+  const bees = useMemo(() => Array.from({ length: 36 }, (_, i) => ({ phase: rand(i) * 10, speed: 2 + rand(i + 7) * 3, r: 0.15 + rand(i + 3) * 0.35 })), []);
+  useFrame(({ clock }) => {
+    const t = clock.getElapsedTime();
+    refs.current.forEach((m, i) => {
+      if (!m) return;
+      const bee = bees[i];
+      const k = t * bee.speed + bee.phase;
+      m.position.set(Math.cos(k) * bee.r * 1.4, Math.sin(k * 1.7) * 0.18 + Math.sin(t * 0.8 + i) * 0.06, Math.sin(k * 1.2) * bee.r);
+    });
+  });
+  return (
+    <Interactive position={center} onClick={onClick} label="bee swarm" ringRadius={0.55}>
+      {bees.map((_, i) => (
+        <mesh key={i} ref={(el) => (refs.current[i] = el)} userData={{ noCast: true }}>
+          <sphereGeometry args={[0.025, 5, 4]} />
+          <meshBasicMaterial color={i % 3 === 0 ? "#2a2310" : "#f2c14e"} />
+        </mesh>
+      ))}
+    </Interactive>
+  );
+};
+
+/** Peräaalto: the soutuvene sits low and full of water (see Soutuvene `swamped`), an oar adrift and a bailer. */
+export const Peraaalto = ({ onClick }: { onClick?: () => void }) => {
+  const [x, , z] = PIECE_LAYOUT.soutuvene.center;
+  const drift = useRef<THREE.Group>(null);
+  useFrame(({ clock }) => {
+    if (!drift.current) return;
+    const t = clock.getElapsedTime();
+    drift.current.position.y = 0.02 + Math.sin(t * 1.3) * 0.02;
+    drift.current.rotation.y = 0.6 + Math.sin(t * 0.3) * 0.3;
+  });
+  return (
+    <Interactive position={[x, 0, z]} onClick={onClick} label="swamped boat" ringRadius={0.9}>
+      <group ref={drift} position={[0.4, 0.02, 0.75]}>
+        <Cyl radiusTop={0.015} height={1.0} segments={5} rotation={[Math.PI / 2, 0, 0]} color="#d9b27a" />
+        <Block size={[0.1, 0.015, 0.26]} position={[0, 0, 0.5]} color="#d9b27a" />
+      </group>
+      <mesh position={[-0.5, 0.03, 0.55]} rotation={[0.3, 0, 0.2]}>
+        <cylinderGeometry args={[0.07, 0.05, 0.08, 8, 1, true]} />
+        <Mat color="#3a7ccf" side={THREE.DoubleSide} />
+      </mesh>
+      {/* Foam ring from the wake */}
+      <mesh position={[0, 0.04, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[1.2, 0.55, 1]} userData={{ noCast: true }}>
+        <ringGeometry args={[0.85, 1.0, 24]} />
+        <meshBasicMaterial color="#ffffff" transparent opacity={0.55} />
+      </mesh>
+    </Interactive>
+  );
+};
+
+const NOTE_COLORS = ["#e8693c", "#3fa7e0", "#b98be0", "#6cc04a", "#f2c14e"];
+
+/** Humppapommi: a ghetto blaster on the lawn, notes bouncing out of it. */
+export const Humppapommi = ({ onClick }: { onClick?: () => void }) => {
+  const body = useRef<THREE.Group>(null);
+  useFrame(({ clock }) => {
+    if (!body.current) return;
+    // Oom-pah bounce
+    const beat = (clock.getElapsedTime() * 2.5) % 1;
+    body.current.scale.setScalar(1 + Math.max(0, 0.08 - beat * 0.2));
+  });
+  return (
+    <Interactive position={[0.1, G, 1.85]} onClick={onClick} label="humppa radio" ringRadius={0.4}>
+      <group ref={body} rotation={[0, 0.5, 0]}>
+        <Block size={[0.36, 0.2, 0.11]} position={[0, 0.1, 0]} color="#c9ccd1" />
+        {[-0.1, 0.1].map((sx) => (
+          <mesh key={sx} position={[sx, 0.1, 0.058]} rotation={[Math.PI / 2, 0, 0]}>
+            <cylinderGeometry args={[0.065, 0.065, 0.01, 12]} />
+            <Mat color="#1f1f1f" />
+          </mesh>
+        ))}
+        <Block size={[0.08, 0.04, 0.01]} position={[0, 0.16, 0.058]} color="#e8693c" />
+        <Block size={[0.3, 0.02, 0.03]} position={[0, 0.24, 0]} color="#1f1f1f" />
+      </group>
+      <RisingNotes position={[0, 0.28, 0]} count={5} colors={NOTE_COLORS} height={1.4} scale={1.4} />
+    </Interactive>
+  );
+};
+
+/** Savusaunan löyly from a neighbor: soft steam clouds drifting slowly over the island. */
+export const SavusaunaSteam = () => {
+  const refs = useRef<(THREE.Mesh | null)[]>([]);
+  const clouds = useMemo(
+    () => Array.from({ length: 7 }, (_, i) => ({ z: -3 + i * 1.1, y: 2.4 + rand(i + 2) * 0.8, r: 0.7 + rand(i) * 0.6, speed: 0.12 + rand(i + 5) * 0.08, offset: rand(i + 9) * 14 })),
+    [],
+  );
+  useFrame(({ clock }) => {
+    const t = clock.getElapsedTime();
+    refs.current.forEach((m, i) => {
+      if (!m) return;
+      const c = clouds[i];
+      const x = ((t * c.speed + c.offset) % 14) - 7;
+      m.position.set(x, c.y + Math.sin(t * 0.4 + i) * 0.1, c.z);
+      // Fade in and out at the edges of the lake
+      (m.material as THREE.MeshBasicMaterial).opacity = 0.32 * Math.sin(((x + 7) / 14) * Math.PI);
+    });
+  });
+  return (
+    <group>
+      {clouds.map((c, i) => (
+        <mesh key={i} ref={(el) => (refs.current[i] = el)} scale={[c.r * 1.6, c.r * 0.6, c.r]} userData={{ noShadow: true }}>
+          <sphereGeometry args={[1, 10, 7]} />
+          <meshBasicMaterial color="#ffffff" transparent opacity={0.3} depthWrite={false} />
+        </mesh>
+      ))}
+    </group>
   );
 };

@@ -127,7 +127,21 @@ export const REWARDS = {
   paljuHost: 2,
   grilliGuest: 2,
   grilliHost: 1,
+  /** Mehiläispesät: a jar of honey once a week. */
+  hunaja: 5,
+  avantouinti: 3,
+  /** Savusauna: the owner's weekly löyly, and what it pays every other mökki on the lake. */
+  savusauna: 5,
+  savusaunaNeighbor: 2,
+  vieraskirjaGuest: 1,
+  vieraskirjaHost: 1,
+  /** Hopping aboard a visiting sauna raft: the guest and the raft's owner. */
+  lauttaGuest: 2,
+  lauttaHost: 2,
 } as const;
+
+/** Most neighbors one Savusauna löyly reaches (keeps a single action's credit writes bounded). */
+export const SAVUSAUNA_MAX_NEIGHBORS = 100;
 
 export const PRANK_EFFECT_HOURS = 24;
 export const GUARD_CHANCE_DEFAULT = 0.2;
@@ -333,9 +347,8 @@ export const MOKKI_PIECES: MokkiPieceDef[] = [
     col: 1,
     row: 0,
     requires: ["marjapensaat"],
-    comingSoon: true,
     gives: [
-      { kind: "chore", emoji: "🍯", title: "Hunaja", text: "A jar of honey every week." },
+      { kind: "chore", emoji: "🍯", title: "Hunaja", text: `A jar of honey every week: +${REWARDS.hunaja} cr.` },
       { kind: "perk", emoji: "🌸", title: "Pollination", text: "Berry picking pays double." },
       { kind: "prank", emoji: "🐝", title: "Mehiläisparvi", text: "Send a swarm to a neighbor's hammock." },
     ],
@@ -352,7 +365,6 @@ export const MOKKI_PIECES: MokkiPieceDef[] = [
     col: 1,
     row: 0,
     requires: ["huussi"],
-    comingSoon: true,
     gives: [
       { kind: "cosmetic", emoji: "✨", title: "Valosarjat", text: "String lights on the porch at night." },
       { kind: "perk", emoji: "⚡", title: "Sähköt", text: "Starts the tech branch." },
@@ -403,8 +415,7 @@ export const MOKKI_PIECES: MokkiPieceDef[] = [
     col: 3,
     row: 2,
     requires: ["laituri", "sauna"],
-    comingSoon: true,
-    gives: [{ kind: "chore", emoji: "🥶", title: "Avantouinti", text: "A winter dip every day from December to March." }],
+    gives: [{ kind: "chore", emoji: "🥶", title: "Avantouinti", text: `A winter dip every day from December to March: +${REWARDS.avantouinti} cr.` }],
   },
   {
     id: "silta",
@@ -418,7 +429,6 @@ export const MOKKI_PIECES: MokkiPieceDef[] = [
     col: 3,
     row: 1,
     requires: ["laituri"],
-    comingSoon: true,
     gives: [{ kind: "perk", emoji: "🏝️", title: "Luoto", text: "The islet becomes buildable land." }],
   },
   {
@@ -433,8 +443,14 @@ export const MOKKI_PIECES: MokkiPieceDef[] = [
     col: 3,
     row: 1,
     requires: ["puuvaja", "huussi"],
-    comingSoon: true,
-    gives: [{ kind: "social", emoji: "📖", title: "Vieraskirja", text: "Visitors sign your guestbook." }],
+    gives: [
+      {
+        kind: "social",
+        emoji: "📖",
+        title: "Vieraskirja",
+        text: `Visitors sign your guestbook: +${REWARDS.vieraskirjaGuest} cr for them, +${REWARDS.vieraskirjaHost} for you.`,
+      },
+    ],
   },
   {
     id: "mokkiradio",
@@ -448,7 +464,6 @@ export const MOKKI_PIECES: MokkiPieceDef[] = [
     col: 3,
     row: 0,
     requires: ["aurinkopaneeli"],
-    comingSoon: true,
     gives: [{ kind: "prank", emoji: "🎺", title: "Humppapommi", text: "Blast humppa at a neighbor's mökki." }],
   },
   {
@@ -463,7 +478,6 @@ export const MOKKI_PIECES: MokkiPieceDef[] = [
     col: 3,
     row: 0,
     requires: ["soutuvene"],
-    comingSoon: true,
     gives: [{ kind: "prank", emoji: "🌊", title: "Peräaalto", text: "Roar past a neighbor and swamp their boat." }],
   },
 
@@ -480,9 +494,15 @@ export const MOKKI_PIECES: MokkiPieceDef[] = [
     col: 4,
     row: 0,
     requires: ["palju", "silta"],
-    comingSoon: true,
     wonder: true,
-    gives: [{ kind: "social", emoji: "🌫️", title: "Savusaunan löyly", text: "Once a week, steam over every mökki on the lake." }],
+    gives: [
+      {
+        kind: "social",
+        emoji: "🌫️",
+        title: "Savusaunan löyly",
+        text: `Once a week, steam drifts over every mökki on the lake: +${REWARDS.savusaunaNeighbor} cr for each of them, +${REWARDS.savusauna} for you.`,
+      },
+    ],
   },
   {
     id: "saunalautta",
@@ -496,9 +516,15 @@ export const MOKKI_PIECES: MokkiPieceDef[] = [
     col: 4,
     row: 0,
     requires: ["peramoottori", "sauna"],
-    comingSoon: true,
     wonder: true,
-    gives: [{ kind: "social", emoji: "⚓", title: "Lautta kylässä", text: "Moor your raft at a neighbor's island for a day." }],
+    gives: [
+      {
+        kind: "social",
+        emoji: "⚓",
+        title: "Lautta kylässä",
+        text: `Once a week, moor your raft at a neighbor's island for a day. Their visitors hop aboard: +${REWARDS.lauttaGuest} cr for them, +${REWARDS.lauttaHost} for you (10 a day).`,
+      },
+    ],
   },
   {
     id: "lasikuisti",
@@ -512,9 +538,11 @@ export const MOKKI_PIECES: MokkiPieceDef[] = [
     col: 4,
     row: 1,
     requires: ["aitta", "aurinkopaneeli"],
-    comingSoon: true,
     wonder: true,
-    gives: [{ kind: "perk", emoji: "🏆", title: "Pokaalihylly", text: "Your rarest badges on display to visitors." }],
+    gives: [
+      { kind: "perk", emoji: "🏆", title: "Pokaalihylly", text: "Your three rarest badges on display to visitors." },
+      { kind: "cosmetic", emoji: "🕯️", title: "Lämmin valo", text: "The glazed veranda glows warm at night." },
+    ],
   },
 ];
 
@@ -697,13 +725,22 @@ export type MokkiActionId =
   | "saunavuoro"
   | "rapsuta"
   | "tryffeli"
+  | "hunaja"
+  | "avantouinti"
+  | "savusauna"
   | "vessapaperi"
   | "ruotsin_lippu"
   | "marjavarkaus"
   | "makkaravaras"
+  | "mehilaisparvi"
+  | "peraaalto"
+  | "humppapommi"
   | "kalalahja"
   | "paljubileet"
-  | "grillibileet";
+  | "grillibileet"
+  | "vieraskirja"
+  | "lautta"
+  | "lauttasauna";
 
 export type MokkiActionKind = "chore" | "prank" | "social";
 
@@ -720,6 +757,14 @@ export interface MokkiActionDef {
   requiresBreed?: DogBreedId;
   /** The target island must have this piece built. */
   targetRequiresPiece?: MokkiPieceId;
+  /** The target island must have this action's mark showing (e.g. a moored raft to hop aboard). */
+  targetRequiresEffect?: MokkiActionId;
+  /** Days between turns, counted per actor across all islands (weekly actions). Default: daily. */
+  cooldownDays?: number;
+  /** The host's share goes to whoever left `targetRequiresEffect` on the island, not the island's owner. */
+  paysEffectOwner?: boolean;
+  /** Also reaches every other mökki on the lake (Savusauna). */
+  broadcast?: boolean;
   /** Helsinki months (1–12) when the action is available. */
   months?: number[];
   /** Chores open once you've played today. */
@@ -730,7 +775,7 @@ export interface MokkiActionDef {
   maxGuestsPerDay?: number;
   /** Leaves a visible mark on the target island until cleaned or expired. */
   visibleEffect?: boolean;
-  /** Inbox line for the target. {from} = actor, {dog} = target's dog. */
+  /** Inbox line for the target. {from} = actor, {dog} = target's dog, {label} = what was written. */
   inbox?: string;
   inboxFoiled?: string;
 }
@@ -743,6 +788,21 @@ export const MOKKI_ACTIONS: MokkiActionDef[] = [
   { id: "saunavuoro", kind: "chore", name: "Saunavuoro", emoji: "♨️", verb: "Sauna", description: "Your daily sauna turn.", requiresPiece: "sauna", needsPlayedToday: true },
   { id: "rapsuta", kind: "chore", name: "Rapsuta", emoji: "🐾", verb: "Scratch", description: "Give your dog a good scratch.", requiresPiece: "koira", needsPlayedToday: true },
   { id: "tryffeli", kind: "chore", name: "Tryffelikoira", emoji: "🍄", verb: "Dig", description: "Your lagotto digs for mushrooms.", requiresPiece: "koira", requiresBreed: "lagotto", needsPlayedToday: true },
+  { id: "hunaja", kind: "chore", name: "Hunaja", emoji: "🍯", verb: "Harvest", description: "Jar this week's honey.", requiresPiece: "mehilaispesat", needsPlayedToday: true, cooldownDays: 7 },
+  { id: "avantouinti", kind: "chore", name: "Avantouinti", emoji: "🥶", verb: "Dip", description: "A quick dip in the ice hole. Brrr!", requiresPiece: "avanto", months: [12, 1, 2, 3], needsPlayedToday: true },
+  {
+    id: "savusauna",
+    kind: "chore",
+    name: "Savusaunan löyly",
+    emoji: "🌫️",
+    verb: "Heat it",
+    description: "Heat the smoke sauna. Its steam drifts over every mökki on the lake.",
+    requiresPiece: "savusauna",
+    needsPlayedToday: true,
+    cooldownDays: 7,
+    broadcast: true,
+    inbox: "{from}'s savusauna löyly drifted over your mökki 🌫️",
+  },
 
   // Cheeky pranks (neighbor's island)
   {
@@ -800,6 +860,47 @@ export const MOKKI_ACTIONS: MokkiActionDef[] = [
     inbox: "{from}'s poodle stole a makkara from your grill hut 🌭",
     inboxFoiled: "{dog} chased off {from}'s sausage-thieving poodle!",
   },
+  {
+    id: "mehilaisparvi",
+    kind: "prank",
+    name: "Mehiläisparvi",
+    emoji: "🐝",
+    verb: "Send the bees",
+    description: "A buzzing swarm settles over their hammock. No napping today.",
+    requiresPiece: "mehilaispesat",
+    targetRequiresPiece: "riippumatto",
+    maxPerDay: 3,
+    visibleEffect: true,
+    inbox: "{from} sent a bee swarm to your hammock 🐝",
+    inboxFoiled: "{dog} snapped at {from}'s bees until they buzzed off!",
+  },
+  {
+    id: "peraaalto",
+    kind: "prank",
+    name: "Peräaalto",
+    emoji: "🌊",
+    verb: "Roar past",
+    description: "Full throttle past their laituri. Their soutuvene takes on water.",
+    requiresPiece: "peramoottori",
+    targetRequiresPiece: "soutuvene",
+    maxPerDay: 3,
+    visibleEffect: true,
+    inbox: "{from} roared past and swamped your soutuvene 🌊",
+    inboxFoiled: "{dog} barked so loud {from} turned the boat around!",
+  },
+  {
+    id: "humppapommi",
+    kind: "prank",
+    name: "Humppapommi",
+    emoji: "🎺",
+    verb: "Blast humppa",
+    description: "Leave a radio blasting humppa on their lawn.",
+    requiresPiece: "mokkiradio",
+    maxPerDay: 3,
+    visibleEffect: true,
+    inbox: "{from} left a radio blasting humppa on your lawn 🎺",
+    inboxFoiled: "{dog} howled over {from}'s humppa until they gave up!",
+  },
 
   // Friendly visits
   {
@@ -835,7 +936,57 @@ export const MOKKI_ACTIONS: MokkiActionDef[] = [
     maxGuestsPerDay: 5,
     inbox: "{from} came by for a makkara 🌭",
   },
+  {
+    id: "vieraskirja",
+    kind: "social",
+    name: "Vieraskirja",
+    emoji: "📖",
+    verb: "Sign the guestbook",
+    description: "Leave a line in their aitta's guestbook.",
+    targetRequiresPiece: "aitta",
+    inbox: "{from} signed your guestbook: “{label}”",
+  },
+  {
+    id: "lautta",
+    kind: "social",
+    name: "Lautta kylässä",
+    emoji: "🛟",
+    verb: "Moor your raft",
+    description: "Tow your sauna raft over and moor it here for a day. Their visitors can hop aboard.",
+    requiresPiece: "saunalautta",
+    cooldownDays: 7,
+    visibleEffect: true,
+    inbox: "{from} moored their sauna raft by your island 🛟",
+  },
+  {
+    id: "lauttasauna",
+    kind: "social",
+    name: "Lauttasauna",
+    emoji: "♨️",
+    verb: "Hop aboard",
+    description: "Take a löyly on the sauna raft moored here.",
+    targetRequiresEffect: "lautta",
+    paysEffectOwner: true,
+    maxGuestsPerDay: 10,
+    inbox: "{from} hopped aboard your sauna raft ♨️",
+  },
 ];
+
+/** Preset guestbook lines (no free text, see the plan's non-goals). */
+export const GUESTBOOK_PHRASES: { id: string; text: string }[] = [
+  { id: "kiitos", text: "Kiitos kyläilystä!" },
+  { id: "loylyt", text: "Hyvät löylyt, palataan!" },
+  { id: "makkara", text: "Makkara oli parasta." },
+  { id: "jarvi", text: "Kaunis järvi, kaunis mökki." },
+  { id: "hyttyset", text: "Hyttyset söi, mutta kannatti." },
+  { id: "koira", text: "Terveiset koiralle!" },
+  { id: "sisu", text: "Sisua ja saunaa!" },
+  { id: "tervetuloa", text: "Tervetuloa meille vastavierailulle!" },
+];
+
+export function getGuestbookPhrase(id: unknown): { id: string; text: string } | undefined {
+  return GUESTBOOK_PHRASES.find((p) => p.id === id);
+}
 
 export function getActionDef(id: string): MokkiActionDef | undefined {
   return MOKKI_ACTIONS.find((a) => a.id === id);
@@ -867,11 +1018,22 @@ export interface ActionContext {
   doneOnTargetToday: boolean;
   /** Visitors who already did this action on the target today. */
   guestsToday: number;
-  /** A prank of this kind is still showing on the target. */
+  /** A mark of this kind (prank, moored raft) is still showing on the target. */
   effectActiveOnTarget: boolean;
+  /** Action ids of every mark showing on the target (for `targetRequiresEffect`). */
+  targetEffects?: string[];
+  /** Days since the actor last did this action anywhere; null or absent = never (weekly actions). */
+  daysSinceLast?: number | null;
+  /** Vieraskirja: the chosen GUESTBOOK_PHRASES id (the server checks it before rolling). */
+  phraseId?: string;
 }
 
 export type ActionCheck = { ok: true } | { ok: false; reason: string };
+
+/** Whole days from one YYYY-MM-DD date to another. */
+export function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000);
+}
 
 export function canDoAction(def: MokkiActionDef, ctx: ActionContext): ActionCheck {
   const { actor, target } = ctx;
@@ -883,6 +1045,10 @@ export function canDoAction(def: MokkiActionDef, ctx: ActionContext): ActionChec
   }
   if (def.months && !def.months.includes(ctx.month)) return { ok: false, reason: "Out of season" };
   if (def.needsPlayedToday && !actor.playedToday) return { ok: false, reason: "Play today's game first" };
+  if (def.cooldownDays && ctx.daysSinceLast != null && ctx.daysSinceLast < def.cooldownDays) {
+    const wait = def.cooldownDays - ctx.daysSinceLast;
+    return { ok: false, reason: `Back in ${wait} ${wait === 1 ? "day" : "days"}` };
+  }
 
   if (def.kind === "chore") {
     if (ctx.doneToday > 0) return { ok: false, reason: "Done for today" };
@@ -894,10 +1060,15 @@ export function canDoAction(def: MokkiActionDef, ctx: ActionContext): ActionChec
   if (def.targetRequiresPiece && !isPieceBuilt(target.pieces, def.targetRequiresPiece, target.gamesPlayed)) {
     return { ok: false, reason: `They have no ${getPieceDef(def.targetRequiresPiece)?.name ?? def.targetRequiresPiece}` };
   }
+  if (def.targetRequiresEffect && !ctx.targetEffects?.includes(def.targetRequiresEffect)) {
+    return { ok: false, reason: def.targetRequiresEffect === "lautta" ? "No sauna raft moored here today" : "Nothing to join here today" };
+  }
   if (def.kind === "prank") {
     if (actor.peaceful) return { ok: false, reason: "Your mökki is in peaceful mode" };
     if (target.peaceful) return { ok: false, reason: "This is a peaceful mökki" };
-    if (def.visibleEffect && ctx.effectActiveOnTarget) return { ok: false, reason: "Someone already got them. Look!" };
+  }
+  if (def.visibleEffect && ctx.effectActiveOnTarget) {
+    return { ok: false, reason: def.kind === "prank" ? "Someone already got them. Look!" : "Someone's raft is already moored here" };
   }
   if (ctx.doneOnTargetToday) return { ok: false, reason: "Already done here today" };
   if (def.maxPerDay !== undefined && ctx.doneToday >= def.maxPerDay) return { ok: false, reason: "That's enough for today" };
@@ -978,8 +1149,19 @@ export function rollAction(def: MokkiActionDef, ctx: ActionContext, rng: () => n
       const fish = pickWeighted(CATCHES[fishingTier(actor.pieces, actor.gamesPlayed)], rng());
       return { ...none, reward: fish.reward, label: `${fish.emoji} ${fish.name}` };
     }
-    case "marjastus":
-      return { ...none, reward: REWARDS.marjastus, label: "🫐 A bowl of berries" };
+    case "marjastus": {
+      // The bees pollinate the bushes
+      const bees = isPieceBuilt(actor.pieces, "mehilaispesat", actor.gamesPlayed);
+      return bees
+        ? { ...none, reward: REWARDS.marjastus * 2, label: "🫐 A big bowl of berries (thanks, bees!)" }
+        : { ...none, reward: REWARDS.marjastus, label: "🫐 A bowl of berries" };
+    }
+    case "hunaja":
+      return { ...none, reward: REWARDS.hunaja, label: "🍯 A jar of honey" };
+    case "avantouinti":
+      return { ...none, reward: REWARDS.avantouinti, label: "🥶 Brrr! Hyvä uinti" };
+    case "savusauna":
+      return { ...none, reward: REWARDS.savusauna, label: "🌫️ Savusaunan löyly" };
     case "saunavuoro":
       return { ...none, reward: REWARDS.saunavuoro, label: "♨️ Hyvät löylyt" };
     case "rapsuta":
@@ -1010,13 +1192,23 @@ export function rollAction(def: MokkiActionDef, ctx: ActionContext, rng: () => n
       return { ...none, reward: REWARDS.paljuGuest, targetReward: REWARDS.paljuHost, label: "🛁 Into the palju!" };
     case "grillibileet":
       return { ...none, reward: REWARDS.grilliGuest, targetReward: REWARDS.grilliHost, label: "🌭 Makkara grabbed" };
+    case "vieraskirja":
+      return { ...none, reward: REWARDS.vieraskirjaGuest, targetReward: REWARDS.vieraskirjaHost, label: getGuestbookPhrase(ctx.phraseId)?.text ?? "📖 Signed" };
+    case "lautta":
+      return { ...none, label: "🛟 Raft moored" };
+    case "lauttasauna":
+      return { ...none, reward: REWARDS.lauttaGuest, targetReward: REWARDS.lauttaHost, label: "♨️ Löyly on the raft" };
   }
   return { ...none, label: def.name };
 }
 
-export function inboxLine(def: MokkiActionDef, from: string, foiled: boolean, dogName?: string | null): string {
+/** `label`: what was written or caught (a guestbook line), for templates with {label}. */
+export function inboxLine(def: MokkiActionDef, from: string, foiled: boolean, dogName?: string | null, label?: string | null): string {
   const template = (foiled ? def.inboxFoiled : def.inbox) ?? `${def.emoji} ${def.name} from {from}`;
-  return template.replace("{from}", from).replace("{dog}", dogName || "Your dog");
+  return template
+    .replace("{from}", from)
+    .replace("{dog}", dogName || "Your dog")
+    .replace("{label}", label ?? "");
 }
 
 // ---------------------------------------------------------------------------

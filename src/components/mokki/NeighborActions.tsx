@@ -12,6 +12,8 @@ interface NeighborActionsProps {
   onDo: (actionId: string) => Promise<MokkiActionResult>;
   onSendLoyly: () => void;
   onRewarded?: () => void;
+  /** Vieraskirja needs a line picked first: opens the guestbook. */
+  onOpenGuestbook: () => void;
   /** Controlled prank picker (the preview page opens it directly). */
   prankOpen?: boolean;
   onPrankOpenChange?: (open: boolean) => void;
@@ -21,7 +23,7 @@ const SOCIAL = MOKKI_ACTIONS.filter((a) => a.kind === "social");
 const PRANKS = MOKKI_ACTIONS.filter((a) => a.kind === "prank");
 
 /** Bottom bar on a neighbor's island: löyly, friendly visits and the 😈 prank picker. */
-export const NeighborActions = ({ data, onDo, onSendLoyly, onRewarded, prankOpen, onPrankOpenChange }: NeighborActionsProps) => {
+export const NeighborActions = ({ data, onDo, onSendLoyly, onRewarded, onOpenGuestbook, prankOpen, onPrankOpenChange }: NeighborActionsProps) => {
   const [busy, setBusy] = useState<string | null>(null);
   const [openState, setOpenState] = useState(false);
   const open = prankOpen ?? openState;
@@ -31,13 +33,18 @@ export const NeighborActions = ({ data, onDo, onSendLoyly, onRewarded, prankOpen
   };
   const dogName = sceneDog(data.pieces, data.gamesPlayed)?.name;
 
-  // Visits that make sense here: their island has the piece, and you have what it takes
+  // Visits that make sense here: their island has the piece (or the raft), and you have what it takes
   const socials = SOCIAL.filter((def) => {
     if (def.targetRequiresPiece && !isPieceBuilt(data.pieces, def.targetRequiresPiece, data.gamesPlayed)) return false;
+    if (def.targetRequiresEffect && !data.effects.some((e) => e.actionId === def.targetRequiresEffect)) return false;
     return !def.requiresPiece || !!findOwned(data.viewer.pieces, def.requiresPiece);
   });
 
   const run = async (def: MokkiActionDef) => {
+    if (def.id === "vieraskirja") {
+      onOpenGuestbook();
+      return;
+    }
     const check = neighborCheck(def, data);
     if (check.ok === false) {
       toast(check.reason);
@@ -78,7 +85,7 @@ export const NeighborActions = ({ data, onDo, onSendLoyly, onRewarded, prankOpen
                 key={def.id}
                 variant="secondary"
                 className={`h-11 shrink-0 rounded-full bg-white px-4 text-slate-900 shadow-xl hover:bg-slate-100 ${locked ? "opacity-60" : ""}`}
-                disabled={done || busy !== null}
+                disabled={(done && def.id !== "vieraskirja") || busy !== null}
                 onClick={() => run(def)}
                 title={check.ok === false ? check.reason : def.description}
               >

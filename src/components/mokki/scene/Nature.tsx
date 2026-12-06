@@ -202,19 +202,28 @@ export const FarShore = ({ palette }: { palette: SeasonPalette }) => {
   );
 };
 
-/** Little rocky islet in the bay — kokko site on juhannus. */
-export const Islet = ({ snow, children }: { snow: boolean; children?: React.ReactNode }) => (
+/**
+ * Little rocky islet in the bay — kokko site on juhannus. `grown`: once the Silta reaches it, the
+ * luoto is wider with a grassy top (`grass`), room for the savusauna.
+ */
+export const Islet = ({ snow, children, grown = false, grass }: { snow: boolean; children?: React.ReactNode; grown?: boolean; grass?: string }) => (
   <group position={[-1.7, 0, 6.5]}>
-    <mesh position={[0, 0.02, 0]} scale={[1.0, 0.32, 0.8]}>
+    <mesh position={[0, 0.02, 0]} scale={grown ? [1.55, 0.34, 1.3] : [1.0, 0.32, 0.8]}>
       <dodecahedronGeometry args={[1, 0]} />
       <Mat color={C.granite} />
     </mesh>
+    {grown && !snow && (
+      <mesh position={[-0.15, 0.24, 0.05]} scale={[1.25, 0.12, 1.0]}>
+        <dodecahedronGeometry args={[1, 0]} />
+        <Mat color={grass ?? C.rock} roughness={0.95} />
+      </mesh>
+    )}
     <mesh position={[0.75, 0, 0.35]} scale={[0.45, 0.2, 0.4]}>
       <dodecahedronGeometry args={[1, 0]} />
       <Mat color={C.rockDark} />
     </mesh>
     {snow && (
-      <mesh position={[0, 0.22, 0]} scale={[0.8, 0.12, 0.6]}>
+      <mesh position={[0, 0.22, 0]} scale={grown ? [1.3, 0.14, 1.05] : [0.8, 0.12, 0.6]}>
         <dodecahedronGeometry args={[1, 0]} />
         <Mat color={C.snow} />
       </mesh>

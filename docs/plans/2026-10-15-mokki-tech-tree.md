@@ -1,6 +1,6 @@
 # Plan: Mökki Rakennuspuu (tech tree)
 
-Status: **phases 1–4 implemented** on branch `feature/mokki-tech-tree` (2026-10-15). Phases 5–6 nodes are in the tree as "Tulossa" (coming soon). See `docs/DEPLOY-mokki-tech-tree.md`.
+Status: **phases 1–4 implemented** on branch `feature/mokki-tech-tree` (2026-10-15). **Phases 5–6 implemented** (2026-12-06): every node is on sale; nothing is "Tulossa" anymore. See `docs/DEPLOY-mokki-tech-tree.md` and `docs/DEPLOY-mokki-tech-tree-phase5.md`.
 
 ## Decisions (2026-10-15)
 1. Parents must be **finished**, not just bought.

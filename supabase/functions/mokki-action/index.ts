@@ -2,19 +2,26 @@ import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supa
 import { helsinkiDate } from "../_shared/kymppijape.ts";
 import {
   canDoAction,
+  daysBetween,
   findOwned,
   getActionDef,
   getDogBreed,
+  getGuestbookPhrase,
   helsinkiParts,
   isFlagId,
   isPieceBuilt,
+  MOKKI_ACTIONS,
   PRANK_EFFECT_HOURS,
   REWARDS,
   rollAction,
+  SAVUSAUNA_MAX_NEIGHBORS,
   validateDogName,
   type ActionContext,
+  type MokkiActionDef,
   type OwnedPieceRecord,
 } from "../_shared/mokki.ts";
+
+const PRANK_IDS = MOKKI_ACTIONS.filter((a) => a.kind === "prank").map((a) => a.id);
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -56,6 +63,39 @@ async function loadIsland(db: SupabaseClient, userId: string, today: string): Pr
     peaceful: !!settings.data?.peaceful_mokki,
     isTestUser: !!profile.data?.is_test_user,
   };
+}
+
+/**
+ * Savusauna löyly: a mailbox line, a day of steam over the island and a few credits for every
+ * other mökki on the lake (test users excluded). Returns how many islands it reached.
+ */
+async function broadcastToLake(db: SupabaseClient, def: MokkiActionDef, fromUserId: string, ref: string): Promise<number> {
+  const [plots, testUsers] = await Promise.all([
+    db.from("user_purchases").select("user_id").eq("item_id", "mokki_plot").neq("user_id", fromUserId),
+    db.from("profiles").select("user_id").eq("is_test_user", true),
+  ]);
+  if (plots.error || testUsers.error) {
+    console.error("Listing mökki owners failed:", plots.error ?? testUsers.error);
+    return 0;
+  }
+  const hidden = new Set((testUsers.data ?? []).map((p) => p.user_id));
+  const neighbors = [...new Set((plots.data ?? []).map((p) => p.user_id))].filter((id) => !hidden.has(id)).slice(0, SAVUSAUNA_MAX_NEIGHBORS);
+  if (neighbors.length === 0) return 0;
+  const visibleUntil = new Date(Date.now() + PRANK_EFFECT_HOURS * 3600 * 1000).toISOString();
+  const { error: effectError } = await db.from("mokki_effects").insert(
+    neighbors.map((id) => ({
+      target_user_id: id,
+      from_user_id: fromUserId,
+      action_id: def.id,
+      target_reward: REWARDS.savusaunaNeighbor,
+      visible_until: visibleUntil,
+    })),
+  );
+  if (effectError) console.error("Recording savusauna steam failed:", effectError);
+  for (let i = 0; i < neighbors.length; i += 10) {
+    await Promise.all(neighbors.slice(i, i + 10).map((id) => credit(db, id, REWARDS.savusaunaNeighbor, `mokki_${def.id}`, ref)));
+  }
+  return neighbors.length;
 }
 
 /** Credits a player and writes the credit_ledger row. Returns the new balance. */
@@ -134,6 +174,7 @@ Deno.serve(async (req) => {
         .update({ cleared_at: new Date().toISOString(), seen_at: new Date().toISOString() })
         .eq("id", effectId)
         .eq("target_user_id", userId)
+        .in("action_id", PRANK_IDS)
         .eq("foiled", false)
         .is("cleared_at", null)
         .gt("visible_until", new Date().toISOString())
@@ -157,8 +198,12 @@ Deno.serve(async (req) => {
       if (!target.ownsPlot) return json({ error: "That player has no mökki" }, 400);
     }
 
+    // Vieraskirja lines come from a preset list only
+    const phrase = def.id === "vieraskirja" ? getGuestbookPhrase(body?.phraseId) : undefined;
+    if (def.id === "vieraskirja" && !phrase) return json({ error: "Pick a line for the guestbook" }, 400);
+
     const now = new Date().toISOString();
-    const [done, doneOnTarget, guests, activeEffect] = await Promise.all([
+    const [done, doneOnTarget, guests, targetMarks, lastTurn] = await Promise.all([
       db.from("mokki_actions").select("id", { count: "exact", head: true }).eq("user_id", userId).eq("action_id", def.id).eq("action_date", today),
       targetUserId
         ? db.from("mokki_actions").select("id", { count: "exact", head: true }).eq("user_id", userId).eq("action_id", def.id).eq("target_user_id", targetUserId).eq("action_date", today)
@@ -166,12 +211,20 @@ Deno.serve(async (req) => {
       targetUserId && def.maxGuestsPerDay
         ? db.from("mokki_actions").select("id", { count: "exact", head: true }).eq("target_user_id", targetUserId).eq("action_id", def.id).eq("action_date", today)
         : Promise.resolve({ count: 0, error: null }),
-      targetUserId && def.visibleEffect
-        ? db.from("mokki_effects").select("id", { count: "exact", head: true }).eq("target_user_id", targetUserId).eq("action_id", def.id).eq("foiled", false).is("cleared_at", null).gt("visible_until", now)
-        : Promise.resolve({ count: 0, error: null }),
+      targetUserId
+        ? db.from("mokki_effects").select("action_id, from_user_id").eq("target_user_id", targetUserId).eq("foiled", false).is("cleared_at", null).gt("visible_until", now)
+        : Promise.resolve({ data: [] as { action_id: string; from_user_id: string }[], error: null }),
+      def.cooldownDays
+        ? db.from("mokki_actions").select("action_date").eq("user_id", userId).eq("action_id", def.id).order("action_date", { ascending: false }).limit(1).maybeSingle()
+        : Promise.resolve({ data: null, error: null }),
     ]);
-    const countFailed = [done, doneOnTarget, guests, activeEffect].find((r) => r.error);
+    const countFailed = [done, doneOnTarget, guests, targetMarks, lastTurn].find((r) => r.error);
     if (countFailed) throw countFailed.error;
+    const marks = targetMarks.data ?? [];
+
+    // Lauttasauna: the host's share goes to whoever moored the raft here
+    const effectOwner = def.targetRequiresEffect ? marks.find((m) => m.action_id === def.targetRequiresEffect)?.from_user_id : undefined;
+    if (def.paysEffectOwner && effectOwner === userId) return json({ error: "That's your own raft" }, 400);
 
     const ctx: ActionContext = {
       actor: { pieces: actor.pieces, gamesPlayed: actor.gamesPlayed, playedToday: actor.playedToday, peaceful: actor.peaceful },
@@ -180,7 +233,10 @@ Deno.serve(async (req) => {
       doneToday: done.count ?? 0,
       doneOnTargetToday: (doneOnTarget.count ?? 0) > 0,
       guestsToday: guests.count ?? 0,
-      effectActiveOnTarget: (activeEffect.count ?? 0) > 0,
+      effectActiveOnTarget: !!def.visibleEffect && marks.some((m) => m.action_id === def.id),
+      targetEffects: marks.map((m) => m.action_id),
+      daysSinceLast: lastTurn.data ? daysBetween(lastTurn.data.action_date, today) : null,
+      phraseId: phrase?.id,
     };
     const check = canDoAction(def, ctx);
     if (check.ok === false) return json({ error: check.reason }, 400);
@@ -208,21 +264,28 @@ Deno.serve(async (req) => {
       throw insertError;
     }
 
-    if (targetUserId) {
+    // Who gets the host's share and the mailbox line: the island's owner, or the raft's
+    const hostId = def.paysEffectOwner ? effectOwner ?? null : targetUserId;
+    if (hostId) {
       const visibleUntil = def.visibleEffect && !outcome.foiled ? new Date(Date.now() + PRANK_EFFECT_HOURS * 3600 * 1000).toISOString() : null;
       const { error: effectError } = await db.from("mokki_effects").insert({
-        target_user_id: targetUserId,
+        target_user_id: hostId,
         from_user_id: userId,
         action_id: def.id,
         foiled: outcome.foiled,
         target_reward: outcome.targetReward,
         visible_until: visibleUntil,
+        label: phrase?.text ?? null,
       });
       if (effectError) console.error("Error recording mökki effect:", effectError);
     }
 
     const newBalance = await credit(db, userId, outcome.reward, `mokki_${def.id}`, row.id);
-    if (targetUserId) await credit(db, targetUserId, outcome.targetReward, `mokki_${def.id}`, row.id);
+    if (hostId) await credit(db, hostId, outcome.targetReward, `mokki_${def.id}`, row.id);
+    if (def.broadcast) {
+      const reached = await broadcastToLake(db, def, userId, row.id);
+      outcome.label = reached > 0 ? `${outcome.label} over ${reached} ${reached === 1 ? "mökki" : "mökkis"}` : `${outcome.label}. The lake is all yours`;
+    }
 
     console.log(`User ${userId} did ${def.id}${targetUserId ? ` on ${targetUserId}` : ""}: ${outcome.label}`);
     return json({ success: true, outcome, newBalance });

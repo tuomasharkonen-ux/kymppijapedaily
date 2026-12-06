@@ -72,3 +72,39 @@ export function playLoyly() {
   src.connect(filter).connect(gain).connect(ac.destination);
   src.start(now);
 }
+
+function tone(ac: AudioContext, freq: number, at: number, length: number, type: OscillatorType, volume: number) {
+  const osc = ac.createOscillator();
+  const gain = ac.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, at);
+  gain.gain.setValueAtTime(0.0001, at);
+  gain.gain.exponentialRampToValueAtTime(volume, at + 0.015);
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + length);
+  osc.connect(gain).connect(ac.destination);
+  osc.start(at);
+  osc.stop(at + length + 0.02);
+}
+
+/** A two-bar humppa jingle: oom-pah bass and chords under a little accordion tune (Humppapommi). */
+export function playHumppa() {
+  const ac = audio();
+  if (!ac) return;
+  if (ac.state === "suspended") void ac.resume();
+  const beat = 0.2;
+  const now = ac.currentTime + 0.05;
+  // C – G7 – C, oom on the beat, pah off it
+  const bass = [130.81, 98.0, 130.81, 98.0, 98.0, 123.47, 130.81, 130.81];
+  const chords = [
+    [261.63, 329.63, 392.0],
+    [261.63, 329.63, 392.0],
+    [246.94, 293.66, 392.0],
+    [261.63, 329.63, 392.0],
+  ];
+  bass.forEach((f, i) => {
+    tone(ac, f, now + i * beat * 2, beat * 0.9, "triangle", 0.28);
+    chords[Math.floor(i / 2)].forEach((c) => tone(ac, c, now + i * beat * 2 + beat, beat * 0.6, "square", 0.035));
+  });
+  const tune = [523.25, 587.33, 659.25, 523.25, 783.99, 783.99, 659.25, 587.33, 523.25, 587.33, 659.25, 698.46, 659.25, 587.33, 523.25];
+  tune.forEach((f, i) => tone(ac, f, now + i * beat, beat * 0.85, "sawtooth", 0.05));
+}

@@ -11,6 +11,8 @@ interface ChoresTrayProps {
   onDo: (actionId: string, payload?: Record<string, unknown>) => Promise<MokkiActionResult>;
   /** Called after a reward lands (e.g. to refresh the credit balance). */
   onRewarded?: () => void;
+  /** Opens the Aitta guestbook (shown once the Aitta is finished). */
+  onOpenGuestbook?: () => void;
   className?: string;
 }
 
@@ -22,7 +24,7 @@ interface Pop {
 const CHORES = MOKKI_ACTIONS.filter((a) => a.kind === "chore");
 
 /** Today's chores on your own island: one tap each, once a day, after you've played. */
-export const ChoresTray = ({ data, onDo, onRewarded, className = "" }: ChoresTrayProps) => {
+export const ChoresTray = ({ data, onDo, onRewarded, onOpenGuestbook, className = "" }: ChoresTrayProps) => {
   const [busy, setBusy] = useState<string | null>(null);
   const [pops, setPops] = useState<Pop[]>([]);
   const [flagOpen, setFlagOpen] = useState(false);
@@ -34,6 +36,7 @@ export const ChoresTray = ({ data, onDo, onRewarded, className = "" }: ChoresTra
     return !a.requiresBreed || dog?.variant === a.requiresBreed;
   });
   const flagBuilt = isPieceBuilt(pieces, "lipputanko", data.viewer.gamesPlayed);
+  const aittaBuilt = !!onOpenGuestbook && isPieceBuilt(pieces, "aitta", data.viewer.gamesPlayed);
 
   const run = async (def: MokkiActionDef) => {
     const check = choreCheck(def, data);
@@ -61,7 +64,7 @@ export const ChoresTray = ({ data, onDo, onRewarded, className = "" }: ChoresTra
     return res.success;
   };
 
-  if (visible.length === 0 && !flagBuilt) {
+  if (visible.length === 0 && !flagBuilt && !aittaBuilt) {
     return (
       <div className={`pointer-events-none flex justify-center px-3 ${className}`}>
         <p className="rounded-full bg-black/55 px-3 py-1 text-center text-[11px] text-white backdrop-blur">
@@ -120,6 +123,19 @@ export const ChoresTray = ({ data, onDo, onRewarded, className = "" }: ChoresTra
               </li>
             );
           })}
+          {aittaBuilt && (
+            <li className="shrink-0">
+              <button
+                type="button"
+                onClick={onOpenGuestbook}
+                className="flex min-w-[4.5rem] flex-col items-center rounded-2xl bg-white/95 px-3 py-1.5 text-center text-slate-900 shadow-md ring-1 ring-black/10 backdrop-blur active:scale-95"
+              >
+                <span className="text-lg leading-none" aria-hidden="true">📖</span>
+                <span className="mt-0.5 text-[11px] font-semibold leading-tight">Vieraskirja</span>
+                <span className="text-[10px] leading-tight opacity-80">{data.guestbook.length > 0 ? `${data.guestbook.length} lines` : "Read"}</span>
+              </button>
+            </li>
+          )}
           {flagBuilt && (
             <li className="shrink-0">
               <button

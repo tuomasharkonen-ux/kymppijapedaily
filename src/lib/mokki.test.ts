@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   canBuyPiece,
   canDoAction,
+  daysBetween,
   DOG_BREEDS,
   getActionDef,
   getDogBreed,
+  getGuestbookPhrase,
   getPieceDef,
   inboxLine,
   isGrandfathered,
@@ -68,6 +70,7 @@ describe("tree catalog", () => {
       if (a.requiresPiece) expect(getPieceDef(a.requiresPiece)).toBeDefined();
       if (a.targetRequiresPiece) expect(getPieceDef(a.targetRequiresPiece)).toBeDefined();
       if (a.requiresBreed) expect(getDogBreed(a.requiresBreed)).toBeDefined();
+      if (a.targetRequiresEffect) expect(getActionDef(a.targetRequiresEffect)?.visibleEffect).toBe(true);
     }
   });
 });
@@ -97,8 +100,11 @@ describe("building", () => {
     expect(canBuyPiece("sauna", owned, 22)).toEqual({ ok: true });
   });
 
-  it("refuses coming-soon pieces", () => {
-    expect(canBuyPiece("mehilaispesat", [rec("marjapensaat")], 99)).toEqual({ ok: false, reason: "Coming soon" });
+  it("sells every node in the tree", () => {
+    expect(MOKKI_PIECES.filter((p) => p.comingSoon)).toEqual([]);
+    expect(canBuyPiece("mehilaispesat", [rec("marjapensaat")], 10)).toEqual({ ok: true });
+    expect(canBuyPiece("savusauna", [rec("palju"), rec("silta")], 59)).toEqual({ ok: false, reason: "Era IV opens after 60 days played" });
+    expect(canBuyPiece("savusauna", [rec("palju"), rec("silta")], 60)).toEqual({ ok: true });
   });
 
   it("grandfathers pieces bought before the tree", () => {
@@ -196,6 +202,64 @@ describe("actions", () => {
   it("writes inbox lines", () => {
     expect(inboxLine(act("vessapaperi"), "Aino", false)).toBe("Aino toilet-papered your birches 🧻");
     expect(inboxLine(act("vessapaperi"), "Aino", true, "Musti")).toContain("Musti chased Aino");
+    expect(inboxLine(act("vieraskirja"), "Aino", false, null, "Kiitos kyläilystä!")).toBe("Aino signed your guestbook: “Kiitos kyläilystä!”");
+  });
+
+  it("waits a week between weekly actions", () => {
+    const ctx = base({ actor: { ...base().actor, pieces: [rec("mehilaispesat")] } });
+    expect(canDoAction(act("hunaja"), ctx)).toEqual({ ok: true });
+    expect(canDoAction(act("hunaja"), { ...ctx, daysSinceLast: 0 })).toEqual({ ok: false, reason: "Back in 7 days" });
+    expect(canDoAction(act("hunaja"), { ...ctx, daysSinceLast: 6 })).toEqual({ ok: false, reason: "Back in 1 day" });
+    expect(canDoAction(act("hunaja"), { ...ctx, daysSinceLast: 7 })).toEqual({ ok: true });
+    expect(daysBetween("2026-11-30", "2026-12-06")).toBe(6);
+  });
+
+  it("opens the avanto from December to March", () => {
+    const ctx = base({ actor: { ...base().actor, pieces: [rec("avanto")] } });
+    expect(canDoAction(act("avantouinti"), { ...ctx, month: 12 })).toEqual({ ok: true });
+    expect(canDoAction(act("avantouinti"), { ...ctx, month: 3 })).toEqual({ ok: true });
+    expect(canDoAction(act("avantouinti"), { ...ctx, month: 4 })).toEqual({ ok: false, reason: "Out of season" });
+  });
+
+  it("doubles berries once the bees are in", () => {
+    const plain = base({ actor: { ...base().actor, pieces: [rec("marjapensaat")] }, month: 7 });
+    const bees = base({ actor: { ...base().actor, pieces: [rec("marjapensaat"), rec("mehilaispesat")] }, month: 7 });
+    expect(rollAction(act("marjastus"), plain, () => 0).reward).toBe(3);
+    expect(rollAction(act("marjastus"), bees, () => 0).reward).toBe(6);
+  });
+
+  it("gates the new pranks on the target's pieces", () => {
+    const actor = { ...base().actor, pieces: [rec("mehilaispesat"), rec("peramoottori"), rec("mokkiradio")] };
+    expect(canDoAction(act("mehilaisparvi"), base({ actor, target: target([]) }))).toEqual({ ok: false, reason: "They have no Riippumatto" });
+    expect(canDoAction(act("mehilaisparvi"), base({ actor, target: target([rec("riippumatto")]) }))).toEqual({ ok: true });
+    expect(canDoAction(act("peraaalto"), base({ actor, target: target([]) }))).toEqual({ ok: false, reason: "They have no Soutuvene" });
+    expect(canDoAction(act("humppapommi"), base({ actor, target: target([]) }))).toEqual({ ok: true });
+  });
+
+  it("moors one raft per island and lets visitors hop aboard", () => {
+    const raftOwner = { ...base().actor, pieces: [rec("saunalautta")] };
+    expect(canDoAction(act("lautta"), base({ actor: raftOwner, target: target([]) }))).toEqual({ ok: true });
+    expect(canDoAction(act("lautta"), base({ actor: raftOwner, target: target([]), effectActiveOnTarget: true }))).toEqual({
+      ok: false,
+      reason: "Someone's raft is already moored here",
+    });
+    expect(canDoAction(act("lautta"), base({ actor: raftOwner, target: target([]), daysSinceLast: 3 })).ok).toBe(false);
+    // Moored rafts are friendly: peaceful islands still take them
+    expect(canDoAction(act("lautta"), base({ actor: raftOwner, target: target([], { peaceful: true }) }))).toEqual({ ok: true });
+
+    expect(canDoAction(act("lauttasauna"), base({ target: target([]) }))).toEqual({ ok: false, reason: "No sauna raft moored here today" });
+    expect(canDoAction(act("lauttasauna"), base({ target: target([]), targetEffects: ["lautta"] }))).toEqual({ ok: true });
+    expect(canDoAction(act("lauttasauna"), base({ target: target([]), targetEffects: ["lautta"], guestsToday: 10 })).ok).toBe(false);
+    expect(rollAction(act("lauttasauna"), base(), () => 0)).toMatchObject({ reward: 2, targetReward: 2 });
+  });
+
+  it("signs guestbooks with preset lines only", () => {
+    const t = target([rec("aitta", 0, 3)]);
+    expect(canDoAction(act("vieraskirja"), base({ target: target([]) }))).toEqual({ ok: false, reason: "They have no Aitta" });
+    expect(canDoAction(act("vieraskirja"), base({ target: t }))).toEqual({ ok: true });
+    expect(rollAction(act("vieraskirja"), base({ target: t, phraseId: "sisu" }), () => 0)).toMatchObject({ reward: 1, targetReward: 1, label: "Sisua ja saunaa!" });
+    expect(getGuestbookPhrase("sisu")?.text).toBe("Sisua ja saunaa!");
+    expect(getGuestbookPhrase("<b>hi</b>")).toBeUndefined();
   });
 });
 

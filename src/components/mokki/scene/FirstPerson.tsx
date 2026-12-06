@@ -81,9 +81,19 @@ function pieceColliders(id: MokkiPieceId): Collider[] {
   const { center, footprint } = PIECE_LAYOUT[id];
   const [x, , z] = center;
   switch (id) {
+    // Over the water, on a roof or on the porch bench: nothing to bump into
     case "laituri":
     case "riippumatto":
+    case "aurinkopaneeli":
+    case "mokkiradio":
+    case "avanto":
+    case "silta":
+    case "peramoottori":
+    case "saunalautta":
       return [];
+    case "lasikuisti":
+      // Glass right of the porch steps (the railing already closes the left side)
+      return [seg(CABIN_X + 0.91, PORCH.z1 - 0.02, PORCH.x1, PORCH.z1 - 0.02, 0.04)];
     case "lipputanko":
       return [circle(x, z, 0.1)];
     case "palju":

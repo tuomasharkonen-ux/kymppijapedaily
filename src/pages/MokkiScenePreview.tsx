@@ -19,13 +19,21 @@ const FOCUS: Record<string, [number, number, number]> = {
   onki: [3.8, 0.5, 4.1],
   fence: [-2.9, 0.7, 3.1],
   palju: [2.4, 0.9, -0.05],
+  hives: [0.6, 0.8, -2.45],
+  aitta: [-4.45, 1.0, 0.85],
+  luoto: [-1.9, 0.6, 6.2],
+  raft: [6.6, 0.6, 2.6],
+  avanto: [7.6, 0.4, -1.7],
+  huussi: [-2.6, 1.2, -3.0],
+  kuisti: [-0.6, 1.1, 0.6],
 };
 
 /**
  * Dev-only playground for the mökki visuals, no backend needed.
  * /mokki-preview?season=winter&elev=-20&pieces=all&building=palju&drop=sauna&view=hero
  * Tech tree extras: &dog=puudeli|aussi|lagotto&dogname=Musti&flag=saame
- * &effects=vessapaperi,ruotsin_lippu,marjavarkaus&guests=Aino,Juha
+ * &effects=vessapaperi,ruotsin_lippu,marjavarkaus,mehilaisparvi,peraaalto,humppapommi,savusauna,lautta&guests=Aino,Juha
+ * Lasikuisti trophy shelf: &trophies=3
  * Close-ups (full view): &focus=dog|porch|nuotio|onki|fence|palju|x,y,z&zoom=3
  * First-person walk (full view): &walk=1, as a visitor (closed door + notepad): &visit=1,
  * with today's game on the porch table (nothing is saved to the server): &daily=1,
@@ -55,7 +63,7 @@ const MokkiScenePreview = () => {
   const pieces: ScenePiece[] = useMemo(() => {
     const spec = params.get("pieces") ?? "all";
     const ids: MokkiPieceId[] =
-      spec === "all" ? MOKKI_PIECES.filter((p) => !p.comingSoon).map((p) => p.id) : spec === "none" ? [] : (spec.split(",") as MokkiPieceId[]);
+      spec === "all" ? MOKKI_PIECES.map((p) => p.id) : spec === "none" ? [] : (spec.split(",") as MokkiPieceId[]);
     const building = (params.get("building") ?? "").split(",");
     const drop = (params.get("drop") ?? "").split(",");
     const all = new Set([...ids, ...(building.filter(Boolean) as MokkiPieceId[])]);
@@ -84,7 +92,12 @@ const MokkiScenePreview = () => {
     effects: (params.get("effects") ?? "")
       .split(",")
       .filter(Boolean)
-      .map((actionId) => ({ id: `fx-${actionId}`, actionId })),
+      .map((actionId) => ({ id: `fx-${actionId}`, actionId, fromName: "Kaisa" })),
+    trophies: [
+      { id: "t1", name: "Kymppijape Legend", rarity: "Legendary" },
+      { id: "t2", name: "Sauna Master", rarity: "Epic" },
+      { id: "t3", name: "Early Bird", rarity: "Rare" },
+    ].slice(0, Number(params.get("trophies") ?? 0)),
     paljuGuests: (params.get("guests") ?? "").split(",").filter(Boolean),
   } satisfies Partial<MokkiSceneProps>;
   const debugFocus = focusTarget ? { target: focusTarget, zoom: Number(params.get("zoom") ?? 3) } : undefined;

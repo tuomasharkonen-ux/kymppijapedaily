@@ -12,7 +12,6 @@ type Vec3 = [number, number, number];
 const G = GROUND_Y;
 
 // Where each piece sits on the island, and the scaffolding footprint while it's being built.
-// Coming-soon pieces have placeholder spots; they can't be bought yet.
 export const PIECE_LAYOUT: Record<MokkiPieceId, { center: Vec3; footprint: Vec3 }> = {
   sauna: { center: [3.0, G, -1.8], footprint: [1.8, 1.9, 1.7] },
   laituri: { center: [5.9, 0.3, -1.7], footprint: [3.0, 0.5, 0.9] },
@@ -28,16 +27,20 @@ export const PIECE_LAYOUT: Record<MokkiPieceId, { center: Vec3; footprint: Vec3 
   onkipaikka: { center: [3.3, G, 3.55], footprint: [0.9, 0.7, 0.9] },
   riukuaita: { center: [-2.75, G, 3.45], footprint: [1.3, 0.5, 0.5] },
   koira: { center: KOPPI_POSITION, footprint: [0.7, 0.7, 0.7] },
-  // Coming soon
   mehilaispesat: { center: [0.6, G, -2.45], footprint: [0.8, 0.7, 0.6] },
+  // On the huussi roof
   aurinkopaneeli: { center: [-2.6, G, -3.0], footprint: [0.8, 1.6, 0.8] },
-  mokkiradio: { center: [-1.5, G, 0.66], footprint: [0.4, 0.4, 0.4] },
-  avanto: { center: [7.7, 0.05, -1.7], footprint: [0.9, 0.4, 0.9] },
-  silta: { center: [-1.7, 0.3, 5.4], footprint: [0.9, 0.5, 1.6] },
+  // On the porch bench, left of the door
+  mokkiradio: { center: [-1.25, 0.955, 0.24], footprint: [0.4, 0.35, 0.3] },
+  avanto: { center: [7.75, 0.05, -1.7], footprint: [0.9, 0.4, 0.9] },
+  silta: { center: [-1.7, 0.3, 5.15], footprint: [0.8, 0.6, 1.2] },
+  // Replaces the west pine
   aitta: { center: [-4.45, G, 0.85], footprint: [1.2, 1.4, 1.0] },
   peramoottori: { center: [6.0, 0.05, -0.75], footprint: [1.7, 0.5, 0.7] },
-  savusauna: { center: [-1.7, 0.3, 6.5], footprint: [1.2, 1.4, 1.0] },
+  // Out on the luoto (which grows once the Silta is built)
+  savusauna: { center: [-2.05, 0.34, 6.8], footprint: [1.2, 1.3, 1.0] },
   saunalautta: { center: [6.6, 0.05, 2.6], footprint: [1.6, 1.0, 1.2] },
+  // Glazes in the cabin porch
   lasikuisti: { center: [-0.6, G, 0.6], footprint: [3.0, 1.3, 1.0] },
 };
 
@@ -245,19 +248,21 @@ export const Laituri = ({ snow }: { snow: boolean }) => {
   );
 };
 
-export const Soutuvene = ({ frozen }: { frozen: boolean }) => {
+/** `extra`: rides along with the boat (the outboard motor). `swamped`: sits low, full of water (Peräaalto prank). */
+export const Soutuvene = ({ frozen, extra, swamped = false }: { frozen: boolean; extra?: ReactNode; swamped?: boolean }) => {
   const ref = useRef<THREE.Group>(null);
+  const floatY = swamped ? -0.1 : 0.06;
   useFrame(({ clock }) => {
     if (!ref.current || frozen) return;
     const t = clock.getElapsedTime();
-    ref.current.position.y = 0.06 + Math.sin(t * 1.4) * 0.03;
+    ref.current.position.y = floatY + Math.sin(t * 1.4) * (swamped ? 0.012 : 0.03);
     ref.current.rotation.z = Math.sin(t * 1.1) * 0.04;
     ref.current.rotation.x = Math.sin(t * 0.9) * 0.03;
   });
   const [cx, , cz] = PIECE_LAYOUT.soutuvene.center;
   return (
     <group position={[cx, 0, cz]}>
-      <group ref={ref} position={[0, 0.06, 0]} rotation={[0, 0.06, 0]}>
+      <group ref={ref} position={[0, floatY, 0]} rotation={[0, 0.06, 0]}>
         {/* Hull: lower half of a stretched sphere */}
         <mesh scale={[0.85, 0.3, 0.32]}>
           <sphereGeometry args={[1, 14, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2]} />
@@ -278,6 +283,13 @@ export const Soutuvene = ({ frozen }: { frozen: boolean }) => {
             <Block size={[0.1, 0.015, 0.26]} position={[0, 0, s * 0.95]} color={C.logEnd} />
           </group>
         ))}
+        {swamped && (
+          <mesh position={[0, -0.03, 0]} scale={[0.78, 1, 0.28]} userData={{ noCast: true }}>
+            <cylinderGeometry args={[1, 1, 0.02, 18]} />
+            <meshPhongMaterial color="#4a8fb2" transparent opacity={0.85} shininess={80} />
+          </mesh>
+        )}
+        {extra}
       </group>
       {/* Mooring rope to the dock */}
       <Block size={[0.02, 0.02, 0.6]} position={[-0.6, 0.3, -0.5]} rotation={[0.55, 0, 0]} color="#d9c9a3" />

@@ -277,6 +277,7 @@ export type Database = {
           foiled: boolean
           from_user_id: string
           id: string
+          label: string | null
           seen_at: string | null
           target_reward: number
           target_user_id: string
@@ -289,6 +290,7 @@ export type Database = {
           foiled?: boolean
           from_user_id: string
           id?: string
+          label?: string | null
           seen_at?: string | null
           target_reward?: number
           target_user_id: string
@@ -301,6 +303,7 @@ export type Database = {
           foiled?: boolean
           from_user_id?: string
           id?: string
+          label?: string | null
           seen_at?: string | null
           target_reward?: number
           target_user_id?: string

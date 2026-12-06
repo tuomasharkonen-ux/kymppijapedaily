@@ -13,12 +13,27 @@ export interface MokkiOwnedPiece {
   nickname: string | null;
 }
 
-/** A prank mark currently showing on the island. */
+/** A mark currently showing on the island: a prank, a moored raft, savusauna steam. */
 export interface MokkiEffect {
   id: string;
   actionId: string;
+  fromUserId: string;
   fromName: string;
   visibleUntil: string;
+}
+
+/** A line in the island's Aitta guestbook. */
+export interface MokkiGuestbookLine {
+  username: string;
+  text: string;
+  date: string;
+}
+
+/** A badge on the Lasikuisti trophy shelf. */
+export interface MokkiTrophy {
+  id: string;
+  name: string;
+  rarity: string;
 }
 
 export interface MokkiInboxItem {
@@ -46,7 +61,7 @@ export interface MokkiDoorNote extends MokkiNote {
 export const MAX_NOTES_PER_DOOR = 3;
 
 export interface MokkiGuest {
-  actionId: "paljubileet" | "grillibileet";
+  actionId: "paljubileet" | "grillibileet" | "lauttasauna";
   userId: string;
   username: string;
 }
@@ -73,8 +88,12 @@ export interface MokkiData {
   peaceful: boolean;
   /** Prank marks showing on the island. */
   effects: MokkiEffect[];
-  /** Today's palju and grill guests. */
+  /** Today's palju, grill and raft guests. */
   guests: MokkiGuest[];
+  /** Latest lines in the Aitta guestbook (newest first). */
+  guestbook: MokkiGuestbookLine[];
+  /** The owner's three rarest badges, once the Lasikuisti is finished. */
+  trophies: MokkiTrophy[];
   /** Unseen mailbox lines (own island only): neighbors' actions and door notes. */
   inbox: MokkiInboxItem[];
   /** Notes the viewer left on this door today (visits only). */
@@ -85,6 +104,8 @@ export interface MokkiData {
   doneToday: string[];
   /** Times the viewer did each action today across all islands (for daily caps). */
   doneCountToday: Record<string, number>;
+  /** The viewer's latest Helsinki date per action this past week, on any island (weekly cooldowns). */
+  lastDone: Record<string, string>;
   /** The signed-in player's own island (equals the owner's data on your own island). */
   viewer: MokkiViewer;
 }
@@ -109,11 +130,14 @@ const EMPTY: MokkiData = {
   peaceful: false,
   effects: [],
   guests: [],
+  guestbook: [],
+  trophies: [],
   inbox: [],
   myNotes: [],
   doorNotes: [],
   doneToday: [],
   doneCountToday: {},
+  lastDone: {},
   viewer: EMPTY_VIEWER,
 };
 
@@ -121,6 +145,11 @@ const PIECE_COLUMNS = "piece_id, build_days, played_days_at_purchase, purchased_
 
 function helsinkiToday(): string {
   return helsinkiDay(new Date().toISOString());
+}
+
+/** Days before a YYYY-MM-DD date. */
+function daysBefore(date: string, days: number): string {
+  return new Date(Date.parse(`${date}T00:00:00Z`) - days * 86400000).toISOString().slice(0, 10);
 }
 
 function helsinkiDay(iso: string): string {
@@ -140,6 +169,8 @@ async function usernames(ids: string[]): Promise<Map<string, string>> {
 interface IslandInfo {
   peaceful?: boolean;
   guests?: { action_id: MokkiGuest["actionId"]; user_id: string; username: string }[];
+  guestbook?: MokkiGuestbookLine[];
+  trophies?: MokkiTrophy[];
 }
 
 /**
@@ -173,8 +204,9 @@ export const useMokki = (ownerId: string | null, viewerId?: string | null) => {
           .eq("foiled", false)
           .is("cleared_at", null)
           .gt("visible_until", nowIso),
+        // The past week, for weekly cooldowns; today's rows drive the daily state
         me
-          ? supabase.from("mokki_actions").select("action_id, target_user_id").eq("user_id", me).eq("action_date", today)
+          ? supabase.from("mokki_actions").select("action_id, target_user_id, action_date").eq("user_id", me).gte("action_date", daysBefore(today, 6))
           : Promise.resolve({ data: [], error: null }),
       ]);
       if (ownerRes.error) throw ownerRes.error;
@@ -185,7 +217,8 @@ export const useMokki = (ownerId: string | null, viewerId?: string | null) => {
       if (actionsRes.error) console.warn("mokki_actions unavailable:", actionsRes.error.message);
       const owner = ownerRes.data?.[0];
       const island = (islandRes.data ?? {}) as IslandInfo;
-      const myActions = actionsRes.data ?? [];
+      const weekActions = actionsRes.data ?? [];
+      const myActions = weekActions.filter((a) => a.action_date === today);
 
       let loylyFrom: string[] = [];
       let loylySentToday = false;
@@ -201,7 +234,7 @@ export const useMokki = (ownerId: string | null, viewerId?: string | null) => {
           supabase.from("mokki_loylyt").select("from_user_id").eq("to_user_id", ownerId).is("seen_at", null),
           supabase
             .from("mokki_effects")
-            .select("id, action_id, from_user_id, foiled, target_reward, created_at")
+            .select("id, action_id, from_user_id, foiled, target_reward, label, created_at")
             .eq("target_user_id", ownerId)
             .is("seen_at", null)
             .order("created_at", { ascending: false })
@@ -228,7 +261,8 @@ export const useMokki = (ownerId: string | null, viewerId?: string | null) => {
         inbox = (unseenEffects ?? []).flatMap((e) => {
           const def = getActionDef(e.action_id);
           if (!def) return [];
-          return [{ id: e.id, actionId: e.action_id, text: inboxLine(def, names.get(e.from_user_id) ?? "Someone", e.foiled, dogName), reward: e.target_reward, createdAt: e.created_at }];
+          const text = inboxLine(def, names.get(e.from_user_id) ?? "Someone", e.foiled, dogName, e.label);
+          return [{ id: e.id, actionId: e.action_id, text, reward: e.target_reward, createdAt: e.created_at }];
         });
         inbox = [
           ...inbox,
@@ -286,6 +320,8 @@ export const useMokki = (ownerId: string | null, viewerId?: string | null) => {
 
       const doneCountToday: Record<string, number> = {};
       for (const a of myActions) doneCountToday[a.action_id] = (doneCountToday[a.action_id] ?? 0) + 1;
+      const lastDone: Record<string, string> = {};
+      for (const a of weekActions) if (!lastDone[a.action_id] || a.action_date > lastDone[a.action_id]) lastDone[a.action_id] = a.action_date;
       const doneToday = myActions
         .filter((a) => (isOwn ? a.target_user_id === null : a.target_user_id === ownerId))
         .map((a) => a.action_id);
@@ -299,13 +335,22 @@ export const useMokki = (ownerId: string | null, viewerId?: string | null) => {
         loylyFrom,
         loylySentToday,
         peaceful: !!island.peaceful,
-        effects: effectRows.map((e) => ({ id: e.id, actionId: e.action_id, fromName: names.get(e.from_user_id) ?? "Someone", visibleUntil: e.visible_until ?? nowIso })),
+        effects: effectRows.map((e) => ({
+          id: e.id,
+          actionId: e.action_id,
+          fromUserId: e.from_user_id,
+          fromName: names.get(e.from_user_id) ?? "Someone",
+          visibleUntil: e.visible_until ?? nowIso,
+        })),
         guests: (island.guests ?? []).map((g) => ({ actionId: g.action_id, userId: g.user_id, username: g.username })),
+        guestbook: island.guestbook ?? [],
+        trophies: island.trophies ?? [],
         inbox,
         myNotes,
         doorNotes,
         doneToday,
         doneCountToday,
+        lastDone,
         viewer,
       });
       setError(null);
@@ -339,7 +384,7 @@ export const useMokki = (ownerId: string | null, viewerId?: string | null) => {
   );
 
   /**
-   * Runs a chore, prank or visit (MOKKI_ACTIONS ids), or a setting:
+   * Runs a chore, prank or visit (MOKKI_ACTIONS ids; `vieraskirja` takes { phraseId }), or a setting:
    * `set_flag` { flag }, `set_dog` { breed, name }, `cleanup` { effectId }.
    * Visits and pranks target the island on screen.
    */
