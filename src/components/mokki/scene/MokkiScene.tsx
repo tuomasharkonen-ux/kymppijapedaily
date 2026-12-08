@@ -114,7 +114,7 @@ export interface MokkiSceneProps {
   /** Walk mode: chores / löyly / visits / pranks, as markers over their spots. */
   walkActivities?: { activities: WalkActivity[]; onRun: RunWalkActivity };
   /** Dev preview only: look at a point, zoomed in (full mode). */
-  debugFocus?: { target: Vec3; zoom: number };
+  debugFocus?: { target: Vec3; zoom: number; /** Azimuth offset in radians, within the ±0.75 the controls allow. */ az?: number };
 }
 
 export interface SceneDog {
@@ -489,7 +489,8 @@ const MokkiScene = (props: MokkiSceneProps) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [mode, debugFocus?.target.join()],
   );
-  const initialPosition = useMemo(() => cameraPosition(ISO_AZIMUTH, ISO_POLAR, target), [target]);
+  const az = debugFocus?.az ?? 0;
+  const initialPosition = useMemo(() => cameraPosition(ISO_AZIMUTH + az, ISO_POLAR, target), [target, az]);
 
   return (
     <div

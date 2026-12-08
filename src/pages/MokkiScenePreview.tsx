@@ -34,7 +34,7 @@ const FOCUS: Record<string, [number, number, number]> = {
  * Tech tree extras: &dog=puudeli|aussi|lagotto&dogname=Musti&flag=saame
  * &effects=vessapaperi,ruotsin_lippu,marjavarkaus,mehilaisparvi,peraaalto,humppapommi,savusauna,lautta&guests=Aino,Juha
  * Lasikuisti trophy shelf: &trophies=3
- * Close-ups (full view): &focus=dog|porch|nuotio|onki|fence|palju|x,y,z&zoom=3
+ * Close-ups (full view): &focus=dog|porch|nuotio|onki|fence|palju|x,y,z&zoom=3, rotated: &az=-0.7..0.7
  * First-person walk (full view): &walk=1, as a visitor (closed door + notepad): &visit=1,
  * with today's game on the porch table (nothing is saved to the server): &daily=1,
  * sample chore markers: &acts=1
@@ -100,7 +100,7 @@ const MokkiScenePreview = () => {
     ].slice(0, Number(params.get("trophies") ?? 0)),
     paljuGuests: (params.get("guests") ?? "").split(",").filter(Boolean),
   } satisfies Partial<MokkiSceneProps>;
-  const debugFocus = focusTarget ? { target: focusTarget, zoom: Number(params.get("zoom") ?? 3) } : undefined;
+  const debugFocus = focusTarget ? { target: focusTarget, zoom: Number(params.get("zoom") ?? 3), az: Number(params.get("az") ?? 0) } : undefined;
   const note = (msg: string) => setLog((l) => [...l.slice(-4), msg]);
 
   if (view === "build") {
