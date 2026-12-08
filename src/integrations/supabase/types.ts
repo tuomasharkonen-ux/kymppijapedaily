@@ -25,6 +25,7 @@ export type Database = {
           trigger_type: string
           trigger_value: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           description: string
@@ -63,6 +64,7 @@ export type Database = {
           tier: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           bet_type: string
           created_at?: string
@@ -104,6 +106,7 @@ export type Database = {
           ref: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           delta: number
@@ -133,6 +136,7 @@ export type Database = {
           user_id: string | null
           winning_number: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -165,6 +169,7 @@ export type Database = {
           throw_number: number
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           dice_values: number[]
@@ -191,6 +196,7 @@ export type Database = {
           id: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           balance?: number
           id?: number
@@ -212,6 +218,7 @@ export type Database = {
           throws_count: number
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           created_at?: string
@@ -243,6 +250,7 @@ export type Database = {
           target_user_id: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           action_date: string
           action_id: string
@@ -283,6 +291,7 @@ export type Database = {
           target_user_id: string
           visible_until: string | null
         }
+        ComputedFields: never
         Insert: {
           action_id: string
           cleared_at?: string | null
@@ -320,6 +329,7 @@ export type Database = {
           sent_date: string
           to_user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           from_user_id: string
@@ -347,6 +357,7 @@ export type Database = {
           seen_at: string | null
           to_user_id: string
         }
+        ComputedFields: never
         Insert: {
           body: string
           created_at?: string
@@ -377,6 +388,7 @@ export type Database = {
           user_id: string
           variant: string | null
         }
+        ComputedFields: never
         Insert: {
           build_days: number
           id?: string
@@ -410,6 +422,7 @@ export type Database = {
           throws_count: number | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           game_date: string
@@ -449,6 +462,7 @@ export type Database = {
           winner_ids: string[]
           winning_throws: number | null
         }
+        ComputedFields: never
         Insert: {
           buy_in?: number
           created_at?: string
@@ -483,6 +497,7 @@ export type Database = {
           user_id: string
           username: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           is_test_user?: boolean
@@ -506,6 +521,7 @@ export type Database = {
           id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           badge_id: string
           earned_at?: string | null
@@ -534,6 +550,7 @@ export type Database = {
           updated_at: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           balance?: number | null
           updated_at?: string | null
@@ -553,6 +570,7 @@ export type Database = {
           purchased_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           item_id: string
@@ -578,6 +596,7 @@ export type Database = {
           updated_at: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           active_action?: string[] | null
           active_background?: string | null
@@ -645,7 +664,7 @@ export type Database = {
         }[]
       }
       get_mokki_owners: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           user_id: string
         }[]
@@ -658,15 +677,27 @@ export type Database = {
           total_players: number
         }[]
       }
-      helsinki_today: { Args: never; Returns: string }
+      helsinki_today: { Args: Record<PropertyKey, never>; Returns: string }
       increment_user_credits: {
         Args: { p_amount: number; p_user_id: string }
         Returns: undefined
       }
-      leave_mokki_note: { Args: { p_body: string; p_to_user_id: string }; Returns: string }
-      mark_mokki_effects_seen: { Args: never; Returns: undefined }
-      mark_mokki_loylyt_seen: { Args: never; Returns: undefined }
-      mark_mokki_notes_seen: { Args: never; Returns: undefined }
+      leave_mokki_note: {
+        Args: { p_body: string; p_to_user_id: string }
+        Returns: string
+      }
+      mark_mokki_effects_seen: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      mark_mokki_loylyt_seen: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      mark_mokki_notes_seen: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       mark_pot_reveal_seen: {
         Args: { p_game_date: string }
         Returns: undefined
@@ -682,7 +713,7 @@ export type Database = {
         Returns: number
       }
       send_mokki_loyly: { Args: { p_to_user_id: string }; Returns: boolean }
-      settle_due_pots: { Args: never; Returns: number }
+      settle_due_pots: { Args: Record<PropertyKey, never>; Returns: number }
       settle_user_bets: {
         Args: { p_game_date: string; p_results: Json; p_user_id: string }
         Returns: number
